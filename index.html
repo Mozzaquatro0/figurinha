@@ -162,7 +162,7 @@
       padding: 10px 12px;
       border-radius: 12px;
       font-size: 0.85rem;
-      line-height: 1.4;
+      line-height: 1.45;
     }
 
     .crop-box {
@@ -448,6 +448,13 @@
     let panY = 0;
     let baseScale = 1;
 
+    function extractCleanUrl(rawText) {
+      if (!rawText) return "";
+      const match = String(rawText).match(/https?:\/\/[^\s"'<>]+/i);
+      if (!match) return "";
+      return match[0].replace(/[),.;!?]+$/, "");
+    }
+
     function showFetchError(msg) {
       fetchError.textContent = msg;
       fetchError.classList.remove("hidden");
@@ -468,26 +475,54 @@
       clearFetchError();
       try {
         const text = await navigator.clipboard.readText();
-        if (text) videoUrlInput.value = text.trim();
+        if (text) {
+          const clean = extractCleanUrl(text);
+          videoUrlInput.value = clean || text.trim();
+        }
       } catch {
         videoUrlInput.focus();
       }
     });
 
+    videoUrlInput.addEventListener("paste", (e) => {
+      const pasted = (e.clipboardData || window.clipboardData)?.getData("text");
+      if (!pasted) return;
+      const clean = extractCleanUrl(pasted);
+      if (clean && clean !== pasted.trim()) {
+        e.preventDefault();
+        videoUrlInput.value = clean;
+      }
+    });
+
+    videoUrlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        fetchBtn.click();
+      }
+    });
+
     fetchBtn.addEventListener("click", async () => {
-      const url = videoUrlInput.value.trim();
+      const rawText = videoUrlInput.value.trim();
       clearFetchError();
 
+      const url = extractCleanUrl(rawText);
+
       if (!url) {
-        showFetchError("Cole o link de um vídeo do TikTok primeiro.");
+        showFetchError("Cole um link válido (começando com https://) ou escolha um vídeo da galeria.");
         return;
       }
 
+      videoUrlInput.value = url;
       fetchBtn.disabled = true;
       fetchBtn.textContent = "Baixando vídeo...";
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+
       try {
-        const res = await fetch(`${WORKER_URL}?url=${encodeURIComponent(url)}`);
+        const res = await fetch(`${WORKER_URL}?url=${encodeURIComponent(url)}`, {
+          signal: controller.signal,
+        });
 
         if (!res.ok) {
           let detailedMsg = `Falha ao carregar o vídeo (código ${res.status}).`;
@@ -511,8 +546,21 @@
 
         loadVideoBlob(blob);
       } catch (err) {
-        showFetchError(err.message || "Não foi possível carregar esse link.");
+        const msg = err?.message || "";
+        if (err?.name === "AbortError") {
+          showFetchError("Tempo esgotado ao baixar o vídeo. Verifique sua conexão e tente novamente.");
+        } else if (
+          err?.name === "TypeError" ||
+          /failed to fetch|networkerror|load failed/i.test(msg)
+        ) {
+          showFetchError(
+            "Sem conexão com o servidor (Failed to fetch). Verifique sua internet, desative bloqueadores de anúncios ou troque entre Wi-Fi e dados móveis (algumas operadoras bloqueiam workers.dev)."
+          );
+        } else {
+          showFetchError(msg || "Não foi possível carregar esse link.");
+        }
       } finally {
+        clearTimeout(timeoutId);
         fetchBtn.disabled = false;
         fetchBtn.textContent = "Carregar Vídeo";
       }
