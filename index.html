@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b141a" />
+  <link rel="icon" href="data:," />
+  <title>Figurinha com Áudio • WhatsApp</title>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <style>
+    :root {
+      --bg: #0b141a;
+      --card: #111b21;
+      --surface: #202c33;
+      --surface-hover: #2a3942;
+      --border: #222e35;
+      --accent: #00a884;
+      --accent-dark: #008f70;
+      --danger-bg: rgba(234, 67, 53, 0.14);
+      --danger-border: rgba(234, 67, 53, 0.45);
+      --danger-text: #ff8a80;
+      --text: #e9edef;
+      --muted: #8696a0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 16px 14px 32px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 430px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      padding: 2px 4px;
+    }
+
+    header h1 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid #2a3942;
+      color: var(--text);
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="url"]:focus {
+      border-color: var(--accent);
+    }
+
+    button, .file-btn {
+      border: none;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s, transform 0.08s;
+      font-size: 0.95rem;
+      user-select: none;
+    }
+
+    button:active:not(:disabled), .file-btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-secondary, .file-btn {
+      background: var(--surface);
+      color: var(--text);
+      padding: 12px 14px;
+      text-align: center;
+      display: block;
+    }
+
+    .btn-secondary:hover:not(:disabled), .file-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0b141a;
+      padding: 14px;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-dark);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .error-box {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+
+    .crop-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      touch-action: none;
+      border: 2px solid var(--accent);
+    }
+
+    .crop-box video {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform-origin: center center;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .crop-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
+      background-size: 33.333% 33.333%;
+    }
+
+    .mute-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(11, 20, 26, 0.78);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      z-index: 2;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    .hint-badge {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 20, 26, 0.78);
+      color: #fff;
+      font-size: 0.75rem;
+      padding: 5px 12px;
+      border-radius: 99px;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 2;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .control-label strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .time-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nudge-btn {
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 28px;
+      cursor: pointer;
+    }
+
+    .duration-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .pill {
+      background: var(--surface);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+
+    .pill.active {
+      background: var(--accent);
+      color: #0b141a;
+      font-weight: 700;
+    }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .result-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .status {
+      font-size: 0.85rem;
+      color: var(--accent);
+      text-align: center;
+      min-height: 20px;
+      line-height: 1.35;
+    }
+
+    .tip {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.45;
+      text-align: center;
+      background: rgba(32, 44, 51, 0.45);
+      padding: 10px;
+      border-radius: 10px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>Figurinha com Áudio</h1>
+      <p>Cole o link do vídeo, recorte até 5s e envie para o WhatsApp</p>
+    </header>
+
+    <!-- Etapa 1: Entrada do vídeo -->
+    <section class="card">
+      <div class="input-row">
+        <input
+          id="videoUrl"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          placeholder="Cole o link do TikTok..."
+        />
+        <button class="btn-secondary" id="pasteBtn" type="button">Colar</button>
+      </div>
+
+      <button class="btn-primary" id="fetchBtn" type="button">Carregar Vídeo</button>
+
+      <div id="fetchError" class="error-box hidden"></div>
+
+      <div class="divider">ou</div>
+
+      <label class="file-btn">
+        Escolher vídeo da galeria
+        <input id="fileInput" type="file" accept="video/*" class="hidden" />
+      </label>
+    </section>
+
+    <!-- Etapa 2: Editor Touch 1:1 -->
+    <section id="editorSection" class="card hidden">
+      <div class="crop-box" id="cropBox">
+        <video id="previewVideo" playsinline webkit-playsinline loop></video>
+        <div class="crop-grid"></div>
+        <button type="button" class="mute-btn" id="muteBtn">Som ativo</button>
+        <span class="hint-badge">Arraste o vídeo para enquadrar</span>
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Zoom do enquadramento</span>
+          <strong id="zoomVal">1.0x</strong>
+        </div>
+        <input id="zoomRange" type="range" min="1" max="3" step="0.05" value="1" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Início do corte</span>
+          <strong id="startVal">0.0s / 0.0s</strong>
+        </div>
+        <div class="time-row">
+          <button type="button" class="nudge-btn" id="minusTimeBtn">-0.1s</button>
+          <input id="startRange" type="range" min="0" max="10" step="0.1" value="0" />
+          <button type="button" class="nudge-btn" id="plusTimeBtn">+0.1s</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-label"><span>Duração da figurinha (máx. 5s)</span></div>
+        <div class="duration-pills" id="durationPills">
+          <button type="button" class="pill" data-dur="2">2s</button>
+          <button type="button" class="pill" data-dur="3">3s</button>
+          <button type="button" class="pill" data-dur="4">4s</button>
+          <button type="button" class="pill active" data-dur="5">5s</button>
+        </div>
+      </div>
+
+      <div class="action-stack">
+        <button class="btn-primary" id="exportBtn" type="button">
+          Gerar e Enviar pro WhatsApp
+        </button>
+
+        <div id="resultActions" class="result-actions hidden">
+          <button class="btn-secondary" id="reshareBtn" type="button">Compartilhar de novo</button>
+          <button class="btn-secondary" id="downloadBtn" type="button">Baixar Vídeo</button>
+        </div>
+      </div>
+
+      <div class="status" id="statusText"></div>
+
+      <p class="tip">
+        No menu de compartilhamento, toque em <strong>WhatsApp</strong> e envie para a conversa <strong>"Você"</strong>. Depois abra o teclado de figurinhas &gt; <strong>Criar</strong> e selecione esse vídeo para ativar o ícone de som.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    const WORKER_URL = "https://figurinha-proxy.welintonmozzaquatro06.workers.dev";
+
+    const videoUrlInput = document.getElementById("videoUrl");
+    const pasteBtn = document.getElementById("pasteBtn");
+    const fetchBtn = document.getElementById("fetchBtn");
+    const fetchError = document.getElementById("fetchError");
+    const fileInput = document.getElementById("fileInput");
+
+    const editorSection = document.getElementById("editorSection");
+    const cropBox = document.getElementById("cropBox");
+    const video = document.getElementById("previewVideo");
+    const muteBtn = document.getElementById("muteBtn");
+    const zoomRange = document.getElementById("zoomRange");
+    const zoomVal = document.getElementById("zoomVal");
+    const startRange = document.getElementById("startRange");
+    const startVal = document.getElementById("startVal");
+    const minusTimeBtn = document.getElementById("minusTimeBtn");
+    const plusTimeBtn = document.getElementById("plusTimeBtn");
+    const durationPills = document.getElementById("durationPills");
+
+    const exportBtn = document.getElementById("exportBtn");
+    const resultActions = document.getElementById("resultActions");
+    const reshareBtn = document.getElementById("reshareBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const statusText = document.getElementById("statusText");
+
+    let currentVideoBlob = null;
+    let currentObjectUrl = null;
+    let lastGeneratedBlob = null;
+    let isNativeRecording = false;
+
+    let duration = 5;
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let baseScale = 1;
+
+    function showFetchError(msg) {
+      fetchError.textContent = msg;
+      fetchError.classList.remove("hidden");
+    }
+
+    function clearFetchError() {
+      fetchError.textContent = "";
+      fetchError.classList.add("hidden");
+    }
+
+    function resetGeneratedState() {
+      lastGeneratedBlob = null;
+      resultActions.classList.add("hidden");
+      statusText.textContent = "";
+    }
+
+    pasteBtn.addEventListener("click", async () => {
+      clearFetchError();
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) videoUrlInput.value = text.trim();
+      } catch {
+        videoUrlInput.focus();
+      }
+    });
+
+    fetchBtn.addEventListener("click", async () => {
+      const url = videoUrlInput.value.trim();
+      clearFetchError();
+
+      if (!url) {
+        showFetchError("Cole o link de um vídeo do TikTok primeiro.");
+        return;
+      }
+
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = "Baixando vídeo...";
+
+      try {
+        const res = await fetch(`${WORKER_URL}?url=${encodeURIComponent(url)}`);
+
+        if (!res.ok) {
+          let detailedMsg = `Falha ao carregar o vídeo (código ${res.status}).`;
+          try {
+            const errData = await res.json();
+            if (errData && errData.error) detailedMsg = errData.error;
+          } catch {}
+          throw new Error(detailedMsg);
+        }
+
+        const contentType = res.headers.get("Content-Type") || "";
+        if (contentType.includes("application/json")) {
+          const errData = await res.json();
+          throw new Error(errData.error || "O servidor retornou uma resposta inesperada.");
+        }
+
+        const blob = await res.blob();
+        if (!blob || blob.size < 1024) {
+          throw new Error("O arquivo de vídeo veio vazio ou corrompido. Tente outro link.");
+        }
+
+        loadVideoBlob(blob);
+      } catch (err) {
+        showFetchError(err.message || "Não foi possível carregar esse link.");
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = "Carregar Vídeo";
+      }
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      clearFetchError();
+      const file = e.target.files[0];
+      if (file) loadVideoBlob(file);
+    });
+
+    function loadVideoBlob(blob) {
+      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      currentVideoBlob = blob;
+      currentObjectUrl = URL.createObjectURL(blob);
+      resetGeneratedState();
+
+      video.src = currentObjectUrl;
+      editorSection.classList.remove("hidden");
+      editorSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    video.addEventListener("loadedmetadata", () => {
+      const boxSize = cropBox.clientWidth;
+      baseScale = Math.max(boxSize / video.videoWidth, boxSize / video.videoHeight);
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+      zoomRange.value = 1;
+      zoomVal.textContent = "1.0x";
+
+      if (video.duration < duration) {
+        duration = Math.max(1, Math.floor(video.duration));
+        document.querySelectorAll(".pill").forEach((p) => {
+          p.classList.toggle("active", parseInt(p.dataset.dur, 10) === duration);
+        });
+      }
+
+      updateStartRangeLimits();
+      startRange.value = 0;
+      updateStartLabel();
+
+      updateVideoTransform();
+      video.muted = false;
+      updateMuteButton();
+
+      video.play().catch(() => {
+        video.muted = true;
+        updateMuteButton();
+        video.play().catch(() => {});
+      });
+    });
+
+    function updateStartRangeLimits() {
+      const maxStart = Math.max(0, video.duration - duration);
+      startRange.max = maxStart.toFixed(1);
+      if (parseFloat(startRange.value) > maxStart) {
+        startRange.value = maxStart.toFixed(1);
+      }
+    }
+
+    function updateStartLabel() {
+      const start = parseFloat(startRange.value) || 0;
+      const total = Number.isFinite(video.duration) ? video.duration.toFixed(1) : "0.0";
+      startVal.textContent = `${start.toFixed(1)}s / ${total}s`;
+    }
+
+    function updateMuteButton() {
+      muteBtn.textContent = video.muted ? "Mudo (tocar)" : "Som ativo";
+    }
+
+    muteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      video.muted = !video.muted;
+      updateMuteButton();
+      if (video.paused) video.play().catch(() => {});
+    });
+
+    video.addEventListener("timeupdate", () => {
+      if (isNativeRecording) return;
+      const start = parseFloat(startRange.value) || 0;
+      if (video.currentTime < start || video.currentTime >= start + duration) {
+        video.currentTime = start;
+      }
+    });
+
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    cropBox.addEventListener("pointerdown", (e) => {
+      if (e.target === muteBtn) return;
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      cropBox.setPointerCapture(e.pointerId);
+      if (video.paused) video.play().catch(() => {});
+    });
+
+    cropBox.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      panX += e.clientX - lastX;
+      panY += e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      clampPan();
+      updateVideoTransform();
+      resetGeneratedState();
+    });
+
+    cropBox.addEventListener("pointerup", () => { dragging = false; });
+    cropBox.addEventListener("pointercancel", () => { dragging = false; });
+
+    zoomRange.addEventListener("input", () => {
+      zoom = parseFloat(zoomRange.value);
+      zoomVal.textContent = `${zoom.toFixed(1)}x`;
+      clampPan();
+      updateVideoTransform();
+      resetGeneratedState();
+    });
+
+    startRange.addEventListener("input", () => {
+      const start = parseFloat(startRange.value);
+      updateStartLabel();
+      video.currentTime = start;
+      resetGeneratedState();
+    });
+
+    function nudgeStart(delta) {
+      const maxStart = parseFloat(startRange.max) || 0;
+      const current = parseFloat(startRange.value) || 0;
+      const next = Math.min(maxStart, Math.max(0, +(current + delta).toFixed(1)));
+      startRange.value = next;
+      updateStartLabel();
+      video.currentTime = next;
+      resetGeneratedState();
+    }
+
+    minusTimeBtn.addEventListener("click", () => nudgeStart(-0.1));
+    plusTimeBtn.addEventListener("click", () => nudgeStart(0.1));
+
+    durationPills.addEventListener("click", (e) => {
+      if (!e.target.dataset.dur) return;
+      document.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+      e.target.classList.add("active");
+      duration = parseInt(e.target.dataset.dur, 10);
+      updateStartRangeLimits();
+      updateStartLabel();
+      video.currentTime = parseFloat(startRange.value) || 0;
+      resetGeneratedState();
+    });
+
+    function clampPan() {
+      const boxSize = cropBox.clientWidth;
+      const renderedW = video.videoWidth * baseScale * zoom;
+      const renderedH = video.videoHeight * baseScale * zoom;
+      const maxX = Math.max(0, (renderedW - boxSize) / 2);
+      const maxY = Math.max(0, (renderedH - boxSize) / 2);
+      panX = Math.min(maxX, Math.max(-maxX, panX));
+      panY = Math.min(maxY, Math.max(-maxY, panY));
+    }
+
+    function updateVideoTransform() {
+      const scale = baseScale * zoom;
+      video.style.width = `${video.videoWidth}px`;
+      video.style.height = `${video.videoHeight}px`;
+      video.style.transform = `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${scale})`;
+    }
+
+    function getCropRect() {
+      const boxSize = cropBox.clientWidth;
+      const scale = baseScale * zoom;
+
+      let cropSize = Math.round(boxSize / scale);
+      cropSize = Math.min(cropSize, video.videoWidth, video.videoHeight);
+      cropSize = Math.max(2, cropSize - (cropSize % 2));
+
+      const centerX = video.videoWidth / 2 - panX / scale;
+      const centerY = video.videoHeight / 2 - panY / scale;
+      const cropX = Math.max(0, Math.min(video.videoWidth - cropSize, Math.round(centerX - cropSize / 2)));
+      const cropY = Math.max(0, Math.min(video.videoHeight - cropSize, Math.round(centerY - cropSize / 2)));
+
+      return { cropX, cropY, cropSize };
+    }
+
+    function getOutputFilename(blob) {
+      const ext = blob.type.includes("webm") ? "webm" : "mp4";
+      return `figurinha_whatsapp.${ext}`;
+    }
+
+    async function shareOrDownload(blob) {
+      const filename = getOutputFilename(blob);
+      const file = new File([blob], filename, { type: blob.type || "video/mp4" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "Figurinha com Áudio",
+          });
+          statusText.textContent = "Compartilhado! Escolha a conversa 'Você' no WhatsApp.";
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") {
+            statusText.textContent = "Compartilhamento cancelado. Use os botões abaixo para reenviar ou baixar.";
+            return;
+          }
+        }
+      }
+
+      downloadBlob(blob);
+      statusText.textContent = "Arquivo baixado! Envie para você mesmo no WhatsApp.";
+    }
+
+    function downloadBlob(blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = getOutputFilename(blob);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    reshareBtn.addEventListener("click", () => {
+      if (lastGeneratedBlob) shareOrDownload(lastGeneratedBlob);
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      if (lastGeneratedBlob) downloadBlob(lastGeneratedBlob);
+    });
+
+    // Motor 1: FFmpeg.wasm 0.12.6 alinhado
+    let ffmpeg = null;
+
+    async function renderWithFFmpeg() {
+      if (!window.FFmpegWASM || !window.FFmpegUtil) {
+        throw new Error("Scripts FFmpeg ausentes");
+      }
+
+      const { FFmpeg } = window.FFmpegWASM;
+      const { fetchFile, toBlobURL } = window.FFmpegUtil;
+
+      if (!ffmpeg || !ffmpeg.loaded) {
+        const instance = new FFmpeg();
+        const coreBase = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+        const ffBase = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd";
+
+        const coreURL = await toBlobURL(`${coreBase}/ffmpeg-core.js`, "text/javascript");
+        const wasmURL = await toBlobURL(`${coreBase}/ffmpeg-core.wasm`, "application/wasm");
+        const classWorkerURL = await toBlobURL(`${ffBase}/814.ffmpeg.js`, "text/javascript");
+
+        await instance.load({ coreURL, wasmURL, classWorkerURL });
+        ffmpeg = instance;
+      }
+
+      statusText.textContent = "Recortando figurinha 512x512 com áudio...";
+
+      const { cropX, cropY, cropSize } = getCropRect();
+      const start = (parseFloat(startRange.value) || 0).toFixed(2);
+
+      await ffmpeg.writeFile("input_video", await fetchFile(currentVideoBlob));
+
+      try {
+        await ffmpeg.exec([
+          "-ss", start,
+          "-t", String(duration),
+          "-i", "input_video",
+          "-vf", `crop=${cropSize}:${cropSize}:${cropX}:${cropY},scale=512:512:flags=lanczos,fps=24`,
+          "-c:v", "libx264",
+          "-preset", "ultrafast",
+          "-crf", "26",
+          "-pix_fmt", "yuv420p",
+          "-c:a", "aac",
+          "-b:a", "96k",
+          "-ar", "48000",
+          "-movflags", "+faststart",
+          "figurinha.mp4"
+        ]);
+
+        const data = await ffmpeg.readFile("figurinha.mp4");
+        return new Blob([data.buffer], { type: "video/mp4" });
+      } finally {
+        await ffmpeg.deleteFile("input_video").catch(() => {});
+        await ffmpeg.deleteFile("figurinha.mp4").catch(() => {});
+      }
+    }
+
+    // Motor 2 (Reserva 100% Nativa): Canvas 512x512 + Web Audio + MediaRecorder
+    async function renderWithBrowserNative() {
+      statusText.textContent = `Gravando recorte nativo (${duration}s)...`;
+
+      const { cropX, cropY, cropSize } = getCropRect();
+      const start = parseFloat(startRange.value) || 0;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+
+      // Roteia o áudio do elemento <video> uma única vez para permitir captura sem mutar a prévia
+      if (!video._audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        source.connect(audioCtx.destination);
+        source.connect(dest);
+        video._audioCtx = audioCtx;
+        video._audioDest = dest;
+      }
+
+      if (video._audioCtx.state === "suspended") {
+        await video._audioCtx.resume();
+      }
+
+      const canvasStream = canvas.captureStream(24);
+      const audioTracks = video._audioDest.stream.getAudioTracks();
+      const combinedStream = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...audioTracks,
+      ]);
+
+      const mimeCandidates = [
+        "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+        "video/mp4",
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+      ];
+      const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+      isNativeRecording = true;
+      const wasMuted = video.muted;
+      video.muted = false;
+      updateMuteButton();
+
+      return new Promise((resolve, reject) => {
+        const chunks = [];
+        let recorder;
+        try {
+          recorder = mimeType
+            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 1_500_000 })
+            : new MediaRecorder(combinedStream);
+        } catch (err) {
+          isNativeRecording = false;
+          reject(err);
+          return;
+        }
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          isNativeRecording = false;
+          video.muted = wasMuted;
+          updateMuteButton();
+          const finalType = recorder.mimeType || mimeType || "video/mp4";
+          resolve(new Blob(chunks, { type: finalType }));
+        };
+
+        recorder.onerror = (e) => {
+          isNativeRecording = false;
+          reject(e.error || new Error("Falha no gravador nativo."));
+        };
+
+        const onSeeked = () => {
+          video.removeEventListener("seeked", onSeeked);
+          ctx.drawImage(video, cropX, cropY, cropSize, cropSize, 0, 0, 512, 512);
+          recorder.start(100);
+          video.play().catch(() => {});
+
+          const startTimePerf = performance.now();
+          const durationMs = duration * 1000;
+
+          function drawFrame() {
+            if (recorder.state !== "recording") return;
+            ctx.drawImage(video, cropX, cropY, cropSize, cropSize, 0, 0, 512, 512);
+
+            if (performance.now() - startTimePerf >= durationMs) {
+              recorder.stop();
+              return;
+            }
+            requestAnimationFrame(drawFrame);
+          }
+
+          requestAnimationFrame(drawFrame);
+        };
+
+        video.addEventListener("seeked", onSeeked);
+        video.currentTime = start;
+      });
+    }
+
+    exportBtn.addEventListener("click", async () => {
+      if (!currentVideoBlob) return;
+
+      if (lastGeneratedBlob) {
+        await shareOrDownload(lastGeneratedBlob);
+        return;
+      }
+
+      exportBtn.disabled = true;
+      statusText.textContent = "Preparando corte de vídeo...";
+
+      try {
+        let outBlob;
+        try {
+          outBlob = await renderWithFFmpeg();
+        } catch {
+          ffmpeg = null;
+          outBlob = await renderWithBrowserNative();
+        }
+
+        lastGeneratedBlob = outBlob;
+        resultActions.classList.remove("hidden");
+        await shareOrDownload(lastGeneratedBlob);
+      } catch (err) {
+        statusText.textContent = "Erro ao gerar figurinha: " + (err?.message || err);
+      } finally {
+        exportBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
